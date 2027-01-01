@@ -1,4 +1,5 @@
 import time
+import html
 import streamlit as st
 
 from src.agents.agents import (
@@ -8,6 +9,9 @@ from src.agents.agents import (
     critic_chain,
 )
 
+# ---------------------------------------------------------------------
+# Page setup
+# ---------------------------------------------------------------------
 st.set_page_config(
     page_title="Multi-Agent Research Assistant",
     page_icon="🔬",
@@ -15,287 +19,517 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# -------------------- Styling --------------------
-st.markdown("""
-<style>
-.stApp {
-    background: #07111f;
-    color: #edf3ff;
-}
-.block-container {
-    max-width: 1200px;
-    padding: 2rem 3rem 4rem;
-}
-h1, h2, h3 { color: #f8fbff; }
-.hero {
-    text-align: center;
-    padding: 2.5rem 0 1.5rem;
-}
-.hero small {
-    color: #38bdf8;
-    letter-spacing: 3px;
-    text-transform: uppercase;
-}
-.hero h1 {
-    font-size: 3.5rem;
-    font-weight: 800;
-    margin: .5rem 0;
-}
-.hero h1 span { color: #38bdf8; }
-.hero p { color: #b5c3d9; font-size: 1.05rem; }
-.panel {
-    background: #101f33;
-    border: 1px solid #243a55;
-    border-radius: 16px;
-    padding: 1.3rem;
-    margin-bottom: 1rem;
-}
-.stTextInput label {
-    color: #38bdf8 !important;
-    font-weight: 600 !important;
-}
-.stTextInput input {
-    background: #0c1a2b !important;
-    color: #ffffff !important;
-    border: 1px solid #3b5878 !important;
-    border-radius: 10px !important;
-    min-height: 48px;
-}
-.stTextInput input:focus {
-    border-color: #38bdf8 !important;
-    box-shadow: 0 0 0 1px #38bdf8 !important;
-}
-.stButton button, .stFormSubmitButton button {
-    background: #168ac0 !important;
-    color: white !important;
-    border: 0 !important;
-    border-radius: 10px !important;
-    font-weight: 700 !important;
-    min-height: 44px;
-}
-.step {
-    background: #101f33;
-    border: 1px solid #243a55;
-    border-radius: 12px;
-    padding: 1rem;
-    margin: .6rem 0;
-}
-.step-running { border-color: #38bdf8; }
-.step-done { border-color: #22c55e; }
-.step-title { font-weight: 700; color: #f8fbff; }
-.step-status { float: right; font-size: .75rem; color: #94a3b8; }
-hr { border-color: #243a55; }
-</style>
-""", unsafe_allow_html=True)
+# ---------------------------------------------------------------------
+# Styling
+# ---------------------------------------------------------------------
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500;600&display=swap');
 
-# -------------------- Helpers --------------------
-def get_text(value):
-    """Convert agent/chain output into displayable text."""
-    if hasattr(value, "content"):
-        return str(value.content)
-    return str(value)
+    :root {
+        color-scheme: dark;
+    }
+
+    .stApp {
+        background:
+            radial-gradient(circle at 8% 5%, rgba(0,191,255,.13), transparent 30%),
+            radial-gradient(circle at 95% 90%, rgba(124,58,237,.13), transparent 32%),
+            linear-gradient(180deg, #07111f 0%, #0a1729 100%);
+        color: #edf3ff;
+    }
+
+    html, body, [class*="css"] {
+        font-family: 'DM Sans', sans-serif;
+        color: #edf3ff;
+    }
+
+    .block-container {
+        max-width: 1240px;
+        padding: 2rem 2.5rem 4rem;
+    }
+
+    #MainMenu, footer { visibility: hidden; }
+
+    .hero {
+        text-align: center;
+        padding: 2.8rem 0 2.2rem;
+    }
+
+    .hero-eyebrow {
+        color: #38bdf8;
+        font: 500 .72rem 'DM Mono', monospace;
+        letter-spacing: .25em;
+        text-transform: uppercase;
+        margin-bottom: 1rem;
+    }
+
+    .hero h1 {
+        font: 800 clamp(2.8rem, 6vw, 5rem)/1.05 'Syne', sans-serif;
+        letter-spacing: -.04em;
+        margin: 0 0 1rem;
+        color: #f8fbff;
+    }
+
+    .hero h1 span {
+        background: linear-gradient(135deg, #38bdf8, #8b5cf6);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+        max-width: 590px;
+        margin: auto;
+        color: #aebed3;
+        font-size: 1.02rem;
+        line-height: 1.7;
+    }
+
+    .divider {
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(56,189,248,.35), transparent);
+        margin: 1.8rem 0 2rem;
+    }
+
+    .section-heading {
+        font: 700 1.35rem 'Syne', sans-serif;
+        color: #f8fbff;
+        margin: .2rem 0 1rem;
+    }
+
+    /* Keep the real Streamlit input interactive and visible. */
+    div[data-testid="stTextInput"] {
+        position: relative;
+        z-index: 2;
+        pointer-events: auto !important;
+        margin-bottom: .7rem;
+    }
+
+    div[data-testid="stTextInput"] input {
+        background: #142236 !important;
+        color: #f8fbff !important;
+        border: 1px solid rgba(56,189,248,.38) !important;
+        border-radius: 12px !important;
+        min-height: 3.1rem;
+        font: 400 1rem 'DM Sans', sans-serif !important;
+        pointer-events: auto !important;
+        caret-color: #38bdf8 !important;
+    }
+
+    div[data-testid="stTextInput"] input:focus {
+        border-color: #38bdf8 !important;
+        box-shadow: 0 0 0 3px rgba(56,189,248,.15) !important;
+    }
+
+    div[data-testid="stTextInput"] label {
+        color: #38bdf8 !important;
+        font: 500 .72rem 'DM Mono', monospace !important;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+    }
+
+    .stButton > button,
+    div[data-testid="stFormSubmitButton"] button {
+        width: 100%;
+        min-height: 3rem;
+        border: 0 !important;
+        border-radius: 12px !important;
+        color: white !important;
+        background: linear-gradient(135deg, #28aeea, #8258ed) !important;
+        font: 700 .95rem 'Syne', sans-serif !important;
+        box-shadow: 0 8px 28px rgba(56,189,248,.18);
+    }
+
+    .stButton > button:hover,
+    div[data-testid="stFormSubmitButton"] button:hover {
+        filter: brightness(1.1);
+        border: 0 !important;
+    }
+
+    .step-card {
+        background: rgba(255,255,255,.035);
+        border: 1px solid rgba(255,255,255,.09);
+        border-radius: 16px;
+        padding: 1.15rem 1.35rem;
+        margin: 0 0 .85rem;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .step-card.running {
+        background: rgba(56,189,248,.07);
+        border-color: rgba(56,189,248,.5);
+    }
+
+    .step-card.done {
+        background: rgba(34,197,94,.055);
+        border-color: rgba(34,197,94,.35);
+    }
+
+    .step-card.error {
+        background: rgba(239,68,68,.06);
+        border-color: rgba(239,68,68,.4);
+    }
+
+    .step-row {
+        display: flex;
+        align-items: center;
+        gap: .8rem;
+    }
+
+    .step-num {
+        color: #38bdf8;
+        font: 500 .7rem 'DM Mono', monospace;
+    }
+
+    .step-title {
+        color: #f8fbff;
+        font: 700 1rem 'Syne', sans-serif;
+    }
+
+    .step-status {
+        margin-left: auto;
+        font: 500 .65rem 'DM Mono', monospace;
+        letter-spacing: .08em;
+        color: #8293aa;
+    }
+
+    .step-card.running .step-status { color: #38bdf8; }
+    .step-card.done .step-status { color: #22c55e; }
+    .step-card.error .step-status { color: #f87171; }
+
+    .step-desc {
+        color: #9aabc1;
+        font-size: .83rem;
+        margin: .45rem 0 0 2rem;
+    }
+
+    .panel {
+        background: rgba(255,255,255,.035);
+        border: 1px solid rgba(56,189,248,.2);
+        border-radius: 18px;
+        padding: 1.5rem 1.7rem;
+        margin: .8rem 0 1.2rem;
+    }
+
+    .panel-label {
+        color: #38bdf8;
+        font: 500 .7rem 'DM Mono', monospace;
+        letter-spacing: .17em;
+        text-transform: uppercase;
+        border-bottom: 1px solid rgba(56,189,248,.16);
+        padding-bottom: .7rem;
+        margin-bottom: 1rem;
+    }
+
+    .footer-note {
+        color: #71839c;
+        text-align: center;
+        font: .68rem 'DM Mono', monospace;
+        letter-spacing: .08em;
+        margin-top: 3rem;
+    }
+
+    [data-testid="stAlert"] {
+        border-radius: 12px;
+    }
+
+    @media (max-width: 700px) {
+        .block-container { padding: 1rem 1rem 3rem; }
+        .hero { padding: 1.5rem 0; }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ---------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------
+STEPS = [
+    ("search", "01", "Search Agent", "Gathers recent web information"),
+    ("reader", "02", "Reader Agent", "Scrapes and extracts detailed content"),
+    ("writer", "03", "Writer Chain", "Drafts the research report"),
+    ("critic", "04", "Critic Chain", "Reviews and evaluates the report"),
+]
 
 
-def render_step(slot, number, title, description, status):
-    status_text = {
+def render_step(placeholder, step_key, state):
+    """Render one pipeline card into its placeholder."""
+    step_info = next(item for item in STEPS if item[0] == step_key)
+    _, number, title, description = step_info
+
+    labels = {
         "waiting": "WAITING",
-        "running": "RUNNING",
+        "running": "● RUNNING",
         "done": "✓ DONE",
-        "error": "ERROR",
-    }[status]
+        "error": "! ERROR",
+    }
+    css_state = "" if state == "waiting" else state
 
-    css_class = {
-        "waiting": "",
-        "running": "step-running",
-        "done": "step-done",
-        "error": "step-running",
-    }[status]
-
-    slot.markdown(
+    placeholder.markdown(
         f"""
-        <div class="step {css_class}">
-            <span class="step-status">{status_text}</span>
-            <div class="step-title">{number} · {title}</div>
-            <div style="color:#9fb0c5;font-size:.88rem;margin-top:5px">
-                {description}
+        <div class="step-card {css_state}">
+            <div class="step-row">
+                <span class="step-num">{number}</span>
+                <span class="step-title">{title}</span>
+                <span class="step-status">{labels[state]}</span>
             </div>
+            <div class="step-desc">{description}</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
 
-# -------------------- Session state --------------------
-if "results" not in st.session_state:
-    st.session_state.results = {}
+def get_message_text(result):
+    """Extract text from common LangChain/agent result shapes."""
+    if isinstance(result, str):
+        return result
 
+    if isinstance(result, dict):
+        messages = result.get("messages")
+        if messages:
+            last_message = messages[-1]
+            content = getattr(last_message, "content", None)
+            if content is None and isinstance(last_message, dict):
+                content = last_message.get("content")
+            if content is not None:
+                return str(content)
+
+        for key in ("output", "text", "content", "answer"):
+            if result.get(key) is not None:
+                return str(result[key])
+
+    content = getattr(result, "content", None)
+    if content is not None:
+        return str(content)
+
+    return str(result)
+
+
+def run_agent(agent, prompt):
+    result = agent.invoke({"messages": [("user", prompt)]})
+    return get_message_text(result)
+
+
+def set_topic(value):
+    st.session_state.topic_input = value
+
+
+def display_result(title, content):
+    # Use a native Streamlit container instead of opening an HTML div in
+    # one markdown call and closing it in another.
+    with st.container(border=True):
+        st.markdown(
+            f'<div class="panel-label">{html.escape(title)}</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(content)
+
+
+# ---------------------------------------------------------------------
+# Session state
+# ---------------------------------------------------------------------
 if "topic_input" not in st.session_state:
     st.session_state.topic_input = ""
 
+if "results" not in st.session_state:
+    st.session_state.results = {}
 
-# -------------------- Header --------------------
-st.markdown("""
-<div class="hero">
-    <small>Multi-Agent AI System</small>
-    <h1>Researcher<span>Agent</span></h1>
-    <p>Search, read, write and review — using four specialized AI stages.</p>
-</div>
-<hr>
-""", unsafe_allow_html=True)
+if "last_error" not in st.session_state:
+    st.session_state.last_error = ""
 
+# ---------------------------------------------------------------------
+# Header
+# ---------------------------------------------------------------------
+st.markdown(
+    """
+    <div class="hero">
+        <div class="hero-eyebrow">Multi-Agent AI System</div>
+        <h1>Researcher<span>Agent</span></h1>
+        <p class="hero-sub">
+            Four specialized AI agents collaborate — searching, scraping,
+            writing, and critiquing — to deliver a polished research report.
+        </p>
+    </div>
+    <div class="divider"></div>
+    """,
+    unsafe_allow_html=True,
+)
 
-# -------------------- Topic input --------------------
-left, right = st.columns([1.1, 1])
+# ---------------------------------------------------------------------
+# Input and pipeline layout
+# ---------------------------------------------------------------------
+left, right = st.columns([1.05, 1], gap="large")
 
 with left:
-    st.markdown("### Research topic")
-    st.markdown('<div class="panel">', unsafe_allow_html=True)
+    st.markdown('<div class="section-heading">Start your research</div>', unsafe_allow_html=True)
 
-    # Keep the Streamlit widget OUTSIDE HTML div wrappers.
-    # A form also makes Enter submit the topic reliably.
+    # The input and submit button are in a native Streamlit form.
+    # This avoids malformed HTML wrappers around Streamlit widgets.
     with st.form("research_form", clear_on_submit=False):
         topic = st.text_input(
-            "Enter the topic you want to research",
+            "Research Topic",
             key="topic_input",
-            placeholder="e.g. Future of AI agents in healthcare",
+            placeholder="e.g. Roadmap for AGI development in the next 5 years",
+            label_visibility="visible",
         )
-        run_btn = st.form_submit_button(
+        submitted = st.form_submit_button(
             "⚡ Run Research Pipeline",
             use_container_width=True,
         )
 
-    st.markdown("</div>", unsafe_allow_html=True)
+    st.caption("Enter a topic and press the button. You can also press Enter.")
 
-    st.caption("Example topics")
+    st.markdown("**Try a sample topic**")
     examples = [
         "Future of LLMs in the tech industry",
         "Latest developments in AI agents",
-        "Roadmap for AGI development",
+        "Roadmap for AGI development in the next 5 years",
     ]
-    for example in examples:
-        if st.button(example, key=f"example_{example}"):
-            st.session_state.topic_input = example
-            st.rerun()
+    example_cols = st.columns(1)
+    for index, example in enumerate(examples):
+        st.button(
+            example,
+            key=f"example_{index}",
+            use_container_width=True,
+            on_click=set_topic,
+            args=(example,),
+        )
 
 with right:
-    st.markdown("### Pipeline")
-    step_slots = [st.empty() for _ in range(4)]
-    step_info = [
-        ("01", "Search Agent", "Finds recent and reliable information"),
-        ("02", "Reader Agent", "Reads a relevant source in depth"),
-        ("03", "Writer Chain", "Creates the research report"),
-        ("04", "Critic Chain", "Reviews the report and gives feedback"),
-    ]
+    st.markdown('<div class="section-heading">Pipeline</div>', unsafe_allow_html=True)
+    step_placeholders = {}
+    for key, _, _, _ in STEPS:
+        step_placeholders[key] = st.empty()
+        render_step(step_placeholders[key], key, "waiting")
 
-    for slot, info in zip(step_slots, step_info):
-        render_step(slot, *info, "waiting")
-
-
-# -------------------- Run research --------------------
-if run_btn:
-    topic_value = topic.strip()
+# ---------------------------------------------------------------------
+# Run the pipeline. Each placeholder is updated before and after its
+# corresponding agent, so progress is visible while the agent works.
+# ---------------------------------------------------------------------
+if submitted:
+    topic_value = st.session_state.topic_input.strip()
 
     if not topic_value:
-        st.warning("Please enter a research topic first.")
+        st.warning("Please enter a research topic before running the pipeline.")
     else:
         st.session_state.results = {}
+        st.session_state.last_error = ""
         results = {}
-        progress = st.progress(0)
-        status = st.empty()
 
         try:
             # Step 1: Search
-            render_step(step_slots[0], *step_info[0], "running")
-            status.info("Search Agent is collecting information...")
-            search_agent = build_search_agent()
-            search_result = search_agent.invoke({
-                "messages": [
-                    ("user", f"Find recent, reliable and detailed information about: {topic_value}")
-                ]
-            })
-            results["search"] = get_text(search_result["messages"][-1])
-            render_step(step_slots[0], *step_info[0], "done")
-            progress.progress(25)
+            render_step(step_placeholders["search"], "search", "running")
+            with st.spinner("Search Agent is gathering sources..."):
+                search_agent = build_search_agent()
+                results["search"] = run_agent(
+                    search_agent,
+                    f"Find recent, reliable, and detailed information about: {topic_value}",
+                )
+            st.session_state.results = dict(results)
+            render_step(step_placeholders["search"], "search", "done")
 
             # Step 2: Reader
-            render_step(step_slots[1], *step_info[1], "running")
-            status.info("Reader Agent is extracting detailed content...")
-            reader_agent = build_reader_agent()
-            reader_result = reader_agent.invoke({
-                "messages": [
+            render_step(step_placeholders["reader"], "reader", "running")
+            with st.spinner("Reader Agent is extracting detailed content..."):
+                reader_agent = build_reader_agent()
+                results["reader"] = run_agent(
+                    reader_agent,
                     (
-                        "user",
                         f"Based on the following search results about '{topic_value}', "
-                        f"pick the most relevant URL and scrape it for deeper content.\n\n"
-                        f"Search Results:\n{results['search'][:800]}",
-                    )
-                ]
-            })
-            results["reader"] = get_text(reader_result["messages"][-1])
-            render_step(step_slots[1], *step_info[1], "done")
-            progress.progress(50)
+                        "identify the most relevant sources and extract useful, detailed "
+                        "content. Do not invent information.\n\n"
+                        f"Search Results:\n{results['search'][:10000]}"
+                    ),
+                )
+            st.session_state.results = dict(results)
+            render_step(step_placeholders["reader"], "reader", "done")
 
             # Step 3: Writer
-            render_step(step_slots[2], *step_info[2], "running")
-            status.info("Writer Chain is preparing the report...")
-            combined_research = (
-                f"SEARCH RESULTS:\n{results['search']}\n\n"
-                f"DETAILED SCRAPED CONTENT:\n{results['reader']}"
-            )
-            writer_result = writer_chain.invoke({
-                "topic": topic_value,
-                "research": combined_research,
-            })
-            results["writer"] = get_text(writer_result)
-            render_step(step_slots[2], *step_info[2], "done")
-            progress.progress(75)
+            render_step(step_placeholders["writer"], "writer", "running")
+            with st.spinner("Writer Chain is drafting the report..."):
+                combined_research = (
+                    f"SEARCH RESULTS:\n{results['search']}\n\n"
+                    f"DETAILED READER CONTENT:\n{results['reader']}"
+                )
+                writer_result = writer_chain.invoke(
+                    {
+                        "topic": topic_value,
+                        "research": combined_research,
+                    }
+                )
+                results["writer"] = get_message_text(writer_result)
+            st.session_state.results = dict(results)
+            render_step(step_placeholders["writer"], "writer", "done")
 
             # Step 4: Critic
-            render_step(step_slots[3], *step_info[3], "running")
-            status.info("Critic Chain is reviewing the report...")
-            critic_result = critic_chain.invoke({
-                "report": results["writer"],
-            })
-            results["critic"] = get_text(critic_result)
-            render_step(step_slots[3], *step_info[3], "done")
-            progress.progress(100)
+            render_step(step_placeholders["critic"], "critic", "running")
+            with st.spinner("Critic Chain is reviewing the report..."):
+                critic_result = critic_chain.invoke(
+                    {"report": results["writer"]}
+                )
+                results["critic"] = get_message_text(critic_result)
+            st.session_state.results = dict(results)
+            render_step(step_placeholders["critic"], "critic", "done")
 
-            st.session_state.results = results
-            status.success("Research completed successfully.")
+            st.success("Research pipeline completed successfully.")
 
         except Exception as error:
-            status.error(f"Research failed: {error}")
+            st.session_state.results = dict(results)
+            st.session_state.last_error = str(error)
+
+            # Mark the first unfinished stage as failed.
+            for key, _, _, _ in STEPS:
+                if key not in results:
+                    render_step(step_placeholders[key], key, "error")
+                    break
+
+            st.error("The pipeline stopped because an agent returned an error.")
             st.exception(error)
 
+# ---------------------------------------------------------------------
+# Results
+# ---------------------------------------------------------------------
+results = st.session_state.results
 
-# -------------------- Results --------------------
-if st.session_state.results:
-    results = st.session_state.results
-    st.markdown("---")
-    st.markdown("## Research Results")
+if results:
+    st.markdown('<div class="divider"></div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-heading">Research Results</div>', unsafe_allow_html=True)
 
-    tabs = st.tabs([
-        "Search Results",
-        "Scraped Content",
-        "Final Report",
-        "Critic Feedback",
-    ])
+    if "search" in results:
+        with st.expander("🔍 Search Agent Output", expanded=False):
+            st.markdown(results["search"])
 
-    with tabs[0]:
-        st.markdown(results.get("search", "No search results available."))
-    with tabs[1]:
-        st.markdown(results.get("reader", "No scraped content available."))
-    with tabs[2]:
-        report = results.get("writer", "No report available.")
-        st.markdown(report)
+    if "reader" in results:
+        with st.expander("📄 Reader Agent Output", expanded=False):
+            st.markdown(results["reader"])
+
+    if "writer" in results:
+        display_result("📝 Final Research Report", results["writer"])
+        safe_topic = "".join(
+            character if character.isalnum() or character in "-_" else "_"
+            for character in st.session_state.topic_input.strip()
+        ).strip("_")
+        safe_topic = (safe_topic[:50] or "research_report")
         st.download_button(
-            "⬇ Download Report",
-            data=report,
-            file_name=f"research_report_{int(time.time())}.md",
+            "⬇ Download Research Report (.md)",
+            data=results["writer"],
+            file_name=f"{safe_topic}_{int(time.time())}.md",
             mime="text/markdown",
+            use_container_width=True,
         )
-    with tabs[3]:
-        st.markdown(results.get("critic", "No critic feedback available."))
 
-st.markdown("---")
-st.caption("ResearchAgent · Powered by Streamlit and LangChain")
+    if "critic" in results:
+        display_result("🧐 Critic Feedback", results["critic"])
+
+st.markdown(
+    """
+    <div class="footer-note">
+        RESEARCHER AGENT · LANGCHAIN MULTI-AGENT PIPELINE · STREAMLIT
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
